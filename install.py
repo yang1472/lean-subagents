@@ -53,9 +53,12 @@ def load(path):
     if not text.strip():
         return {}
     try:
-        return json.loads(text)
+        data = json.loads(text)
     except json.JSONDecodeError as e:
         raise SystemExit(f'✗ {path} is not valid JSON ({e}); fix it first, nothing was changed.')
+    if not isinstance(data, dict):
+        raise SystemExit(f'✗ {path} should contain a JSON object, found {type(data).__name__}; nothing was changed.')
+    return data
 
 
 def save(path, data, dry):
@@ -85,9 +88,12 @@ def _strip_ours(groups):
     return out
 
 
-def patch_subagent_start(cfg, cmd, remove):
+def patch_subagent_start(cfg, cmd, remove, path=''):
     """Claude Code settings.json and Codex hooks.json share this shape."""
     hooks = cfg.setdefault('hooks', {})
+    if not isinstance(hooks, dict) or not isinstance(hooks.get('SubagentStart', []), list):
+        raise SystemExit(f'✗ {path}: "hooks" / "hooks.SubagentStart" has an unexpected shape '
+                         '(expected an object / a list); fix it first, nothing was changed.')
     groups = _strip_ours(hooks.get('SubagentStart'))
     if not remove:
         groups.append({'hooks': [{'type': 'command', 'command': cmd, 'timeout': 10}]})
@@ -158,7 +164,7 @@ def main(argv):
     for t in targets:
         cfg = load(p[t])
         cmd = command(p['app'], t, lang)
-        cfg = patch_agy(cfg, cmd, remove) if t == 'agy' else patch_subagent_start(cfg, cmd, remove)
+        cfg = patch_agy(cfg, cmd, remove) if t == 'agy' else patch_subagent_start(cfg, cmd, remove, p[t])
         save(p[t], cfg, dry)
         if not dry:
             print(f'✓ {t}: {"removed from" if remove else "installed in"} {p[t]}')

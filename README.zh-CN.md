@@ -60,7 +60,7 @@ python3 install.py codex --dry-run   # 只预览会怎么改配置，不写入
 
 - **按项目补充**：在项目目录（或任意上级目录）放一个 `SUBAGENTS.md`，在那里启动的每个子代理都会收到。适合写 SSH 地址、不许碰的目录、怎么跑测试等。上限 4000 字。
 - **换成自己的守则**：在 `~/.config/lean-subagents/` 放 `zh.md`、`en.md`、`zh.readonly.md`、`en.readonly.md`，会替换内置版本。
-- **哪些子代理算只读**：用环境变量 `LEAN_SUBAGENTS_READONLY` 设置正则，默认值是 `^(explore|explorer|plan|web-fetch|claude-code-guide|research(er)?|reader|search(er)?)$`，不区分大小写。
+- **哪些子代理算只读**：用环境变量 `LEAN_SUBAGENTS_READONLY` 设置正则，须匹配完整的类型名，默认值是 `(explore|explorer|plan|web-fetch|claude-code-guide|research(er)?|reader|search(er)?)`，不区分大小写；设为空或写错时退回默认值。
 - **预览子代理会收到什么**：`python3 ~/.lean-subagents/lean_subagents.py show [--readonly] [--lang en]`。
 
 ## 说明

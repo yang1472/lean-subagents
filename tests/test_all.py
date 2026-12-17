@@ -87,6 +87,44 @@ class Hooks(unittest.TestCase):
         self.assertIn('MY OWN RULES', r.stdout)
 
 
+class EdgeCases(unittest.TestCase):
+    def test_readonly_env_empty_or_invalid_falls_back(self):
+        for val in ('', '   ', '(['):
+            os.environ['LEAN_SUBAGENTS_READONLY'] = val
+            try:
+                self.assertFalse(ls.is_readonly('general-purpose'), repr(val))
+                self.assertTrue(ls.is_readonly('Explore'), repr(val))
+            finally:
+                del os.environ['LEAN_SUBAGENTS_READONLY']
+
+    def test_readonly_needs_full_match(self):
+        self.assertFalse(ls.is_readonly('explore-and-fix'))
+        self.assertTrue(ls.is_readonly('explore\n'))  # stripped, still the same type
+
+    def test_notes_search_stops_at_symlinked_home(self):
+        real = tempfile.mkdtemp()
+        with open(os.path.join(real, 'SUBAGENTS.md'), 'w') as f:
+            f.write('outside home')
+        home_real = os.path.join(real, 'home')
+        os.makedirs(os.path.join(home_real, 'proj'))
+        link = os.path.join(tempfile.mkdtemp(), 'homelink')
+        os.symlink(home_real, link)
+        old = os.environ['HOME']
+        os.environ['HOME'] = link
+        try:
+            self.assertEqual(ls.project_notes(os.path.join(home_real, 'proj')), (None, None))
+        finally:
+            os.environ['HOME'] = old
+
+    def test_agy_workspace_paths_as_string(self):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, 'SUBAGENTS.md'), 'w') as f:
+            f.write('lime-42')
+        _, out = hook('agy', {'toolCall': {'name': 'invoke_subagent', 'args': {'Prompt': 'x'}},
+                              'workspacePaths': d})
+        self.assertIn('lime-42', out['overwrite']['Prompt'])
+
+
 class Installer(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp()
@@ -134,6 +172,15 @@ class Installer(unittest.TestCase):
         cmd = self.read('codex')['hooks']['SubagentStart'][0]['hooks'][0]['command']
         r = subprocess.run(cmd, shell=True, input='{"agent_type":"worker"}', capture_output=True, text=True)
         self.assertIn('子代理守则', json.loads(r.stdout)['hookSpecificOutput']['additionalContext'])
+
+    def test_refuses_unexpected_shapes_without_writing(self):
+        bad = [[], None, {'hooks': []}, {'hooks': {'SubagentStart': {'matcher': '', 'hooks': []}}}]
+        for content in bad:
+            with open(self.p['claude'], 'w') as f:
+                json.dump(content, f)
+            with self.assertRaises(SystemExit, msg=repr(content)):
+                self.run_install('claude')
+            self.assertEqual(self.read('claude'), content)
 
     def test_refuses_broken_json(self):
         with open(self.p['claude'], 'w') as f:

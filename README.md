@@ -60,7 +60,7 @@ You should get `Result: done / partly done / not done, one line` (or the Chinese
 
 - **Per project**: put a `SUBAGENTS.md` in the project (or any parent folder). It is appended to the rules for every subagent started there: SSH hosts, folders not to touch, how to run tests, etc. Capped at 4,000 characters.
 - **Your own rules**: put `zh.md` / `en.md` / `zh.readonly.md` / `en.readonly.md` in `~/.config/lean-subagents/` to replace the built-in ones.
-- **Which subagents count as read-only**: set `LEAN_SUBAGENTS_READONLY` to a regex (default `^(explore|explorer|plan|web-fetch|claude-code-guide|research(er)?|reader|search(er)?)$`, case-insensitive).
+- **Which subagents count as read-only**: set `LEAN_SUBAGENTS_READONLY` to a regex that must match the whole type name (default `(explore|explorer|plan|web-fetch|claude-code-guide|research(er)?|reader|search(er)?)`, case-insensitive; empty or invalid falls back to the default).
 - **Preview** what a subagent will receive: `python3 ~/.lean-subagents/lean_subagents.py show [--readonly] [--lang en]`.
 
 ## Notes

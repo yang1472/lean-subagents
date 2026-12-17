@@ -23,9 +23,19 @@ USER_DIR = os.path.join(os.path.expanduser('~'), '.config', 'lean-subagents')
 PROJECT_FILE = 'SUBAGENTS.md'
 PROJECT_LIMIT = 4000
 # Subagent types that only read/research get the short read-only rules.
-READONLY = re.compile(os.environ.get(
-    'LEAN_SUBAGENTS_READONLY',
-    r'^(explore|explorer|plan|web-fetch|claude-code-guide|research(er)?|reader|search(er)?)$'), re.I)
+DEFAULT_READONLY = r'(explore|explorer|plan|web-fetch|claude-code-guide|research(er)?|reader|search(er)?)'
+
+
+def _readonly_re():
+    pat = os.environ.get('LEAN_SUBAGENTS_READONLY', '').strip() or DEFAULT_READONLY
+    try:
+        return re.compile(pat, re.I)
+    except re.error:
+        return re.compile(DEFAULT_READONLY, re.I)
+
+
+def is_readonly(kind):
+    return bool(_readonly_re().fullmatch(str(kind or '').strip()))
 
 
 def _read(path):
@@ -48,8 +58,8 @@ def project_notes(cwd):
     """Nearest SUBAGENTS.md from cwd upwards (stops at $HOME and filesystem root)."""
     if not cwd:
         return None, None
-    home = os.path.expanduser('~')
-    d = os.path.abspath(cwd)
+    home = os.path.realpath(os.path.expanduser('~'))
+    d = os.path.realpath(cwd)
     while True:
         p = os.path.join(d, PROJECT_FILE)
         if os.path.isfile(p):
@@ -84,7 +94,7 @@ def _debug(event, out):
 def hook_subagent_start(event, lang, event_name='SubagentStart'):
     """Claude Code and Codex: SubagentStart -> additionalContext."""
     agent_type = str(event.get('agent_type') or '')
-    text = build(lang, bool(READONLY.match(agent_type)), event.get('cwd'))
+    text = build(lang, is_readonly(agent_type), event.get('cwd'))
     return {'hookSpecificOutput': {'hookEventName': event_name, 'additionalContext': text}}
 
 
@@ -99,7 +109,8 @@ def hook_agy(event, lang):
     if call.get('name') != 'invoke_subagent':
         return None
     args = call.get('args') or {}
-    cwd = event.get('cwd') or (event.get('workspacePaths') or [None])[0]
+    ws = event.get('workspacePaths')
+    cwd = event.get('cwd') or (ws if isinstance(ws, str) else (ws or [None])[0])
 
     def patch(spec):
         prompt = spec.get('Prompt')
@@ -107,7 +118,7 @@ def hook_agy(event, lang):
             return spec, False
         kind = str(spec.get('TypeName') or spec.get('Role') or '')
         new = dict(spec)
-        new['Prompt'] = prompt.rstrip() + '\n\n' + build(lang, bool(READONLY.match(kind)), cwd)
+        new['Prompt'] = prompt.rstrip() + '\n\n' + build(lang, is_readonly(kind), cwd)
         return new, True
 
     if isinstance(args.get('Subagents'), list):
